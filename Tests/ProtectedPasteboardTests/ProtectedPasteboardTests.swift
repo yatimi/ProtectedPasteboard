@@ -238,6 +238,138 @@ struct ProtectedPasteboardTests {
         }
     }
 
+    @Test("An elapsed deadline leaves the previous write intact", arguments: [-15.0, 0.0])
+    func elapsedDeadline(_ offset: TimeInterval) throws {
+        let system = InMemoryPasteboardStore()
+        let pasteboard = makePasteboard(system: system)
+        let receipt = try pasteboard.write("keep", policy: .standard)
+        let policy = try PasteboardPolicy(
+            destination: .system(universalClipboard: .disabled),
+            expiration: .at(now.addingTimeInterval(offset))
+        )
+
+        #expect(throws: ProtectedPasteboard.ValidationError.invalidExpirationDate) {
+            try pasteboard.write("expired", policy: policy)
+        }
+        #expect(system.writeCount == 1)
+        #expect(system.items == [.text("keep")])
+        #expect(pasteboard.clear(ifCurrent: receipt))
+    }
+
+    @Test("Expiration is checked after resolving a relative interval")
+    func roundedExpiration() throws {
+        let system = InMemoryPasteboardStore()
+        let pasteboard = makePasteboard(system: system)
+        let policy = try PasteboardPolicy(
+            destination: .system(universalClipboard: .disabled),
+            expiration: .after(seconds: .leastNonzeroMagnitude)
+        )
+        #expect(throws: ProtectedPasteboard.ValidationError.invalidExpirationDate) {
+            try pasteboard.write("test", policy: policy)
+        }
+        #expect(system.writeCount == 0)
+    }
+
+    @Test("Size errors include every item and representation")
+    func fullPayloadSize() throws {
+        let system = InMemoryPasteboardStore()
+        let pasteboard = makePasteboard(system: system)
+        let policy = try PasteboardPolicy(
+            destination: .system(universalClipboard: .disabled),
+            expiration: .whenReplaced,
+            maximumPayloadSize: 3
+        )
+        let item = try PasteboardItem(representations: [
+            .init(type: .utf8PlainText, data: Data("ab".utf8)),
+            .init(type: .html, data: Data("cd".utf8)),
+        ])
+        #expect(throws: ProtectedPasteboard.Error.payloadTooLarge(actual: 14, maximum: 3)) {
+            try pasteboard.write([item, .text("1234567890")], policy: policy)
+        }
+        #expect(system.writeCount == 0)
+        try pasteboard.write("€", policy: policy)
+        #expect(system.writeCount == 1)
+    }
+
+    @Test("Batched counts do not let an older receipt clear a newer write")
+    func batchedCounts() throws {
+        let system = InMemoryPasteboardStore()
+        system.batchesChanges = true
+        let pasteboard = makePasteboard(system: system)
+        let first = try pasteboard.write("first", policy: .standard)
+        let second = try pasteboard.write("second", policy: .standard)
+        let app = try pasteboard.write("internal", policy: .appPasteboard)
+
+        #expect(first != second)
+        #expect(!pasteboard.clear(ifCurrent: first))
+        #expect(system.items == [.text("second")])
+        #expect(pasteboard.clear(ifCurrent: second))
+        #expect(!pasteboard.clear(ifCurrent: second))
+        #expect(pasteboard.clear(ifCurrent: app))
+
+        let third = try pasteboard.write("third", policy: .standard)
+        pasteboard.clear(location: .system)
+        #expect(!pasteboard.clear(ifCurrent: third))
+    }
+
+    @Test("Destinations sharing a store also share its current write ID")
+    func sharedStoreReceipts() throws {
+        let store = InMemoryPasteboardStore()
+        store.batchesChanges = true
+        let pasteboard = makePasteboard(system: store, application: store)
+        let first = try pasteboard.write("first", policy: .standard)
+        let second = try pasteboard.write("second", policy: .appPasteboard)
+
+        #expect(!pasteboard.clear(ifCurrent: first))
+        #expect(store.items == [.text("second")])
+        pasteboard.clear(location: .system)
+        #expect(!pasteboard.clear(ifCurrent: second))
+    }
+
+    @Test("A mismatched store representation is rejected before decoding")
+    func mismatchedRepresentation() {
+        let system = InMemoryPasteboardStore()
+        system.readOverride = .init(type: .html, data: Data("wrong".utf8))
+        let pasteboard = makePasteboard(system: system)
+        #expect(throws: ProtectedPasteboard.ValidationError.unexpectedRepresentationType) {
+            try pasteboard.readStringAfterUserAction()
+        }
+    }
+
+    @Test("Invalid read limits do not trigger payload reads", arguments: [0, -1])
+    func invalidReadLimit(_ limit: Int) {
+        let system = InMemoryPasteboardStore()
+        let pasteboard = makePasteboard(system: system)
+        #expect(throws: ProtectedPasteboard.Error.invalidMaximumByteCount) {
+            try pasteboard.readStringAfterUserAction(maximumByteCount: limit)
+        }
+        #expect(system.selectiveReadCount == 0)
+    }
+
+    @Test("Invalid UTF-8 is rejected without substitution")
+    func malformedText() {
+        let system = InMemoryPasteboardStore(items: [.data(Data([0xFF]), type: .utf8PlainText)])
+        let pasteboard = makePasteboard(system: system)
+        #expect(throws: ProtectedPasteboard.Error.invalidUTF8) {
+            try pasteboard.readStringAfterUserAction()
+        }
+    }
+
+    @Test("Items reject missing and duplicate representations")
+    func invalidItems() {
+        #expect(throws: PasteboardItem.ValidationError.emptyRepresentations) {
+            try PasteboardItem(representations: [])
+        }
+        let value = PasteboardItem.Representation(type: .utf8PlainText, data: Data())
+        #expect(throws: PasteboardItem.ValidationError.duplicateType(value.type.identifier)) {
+            try PasteboardItem(representations: [value, value])
+        }
+        let pasteboard = makePasteboard()
+        #expect(throws: ProtectedPasteboard.Error.emptyWrite) {
+            try pasteboard.write([], policy: .standard)
+        }
+    }
+
     private func makePasteboard(
         system: InMemoryPasteboardStore = InMemoryPasteboardStore(),
         application: InMemoryPasteboardStore = InMemoryPasteboardStore()
@@ -252,6 +384,8 @@ struct ProtectedPasteboardTests {
 
 @MainActor
 private final class InMemoryPasteboardStore: PasteboardStore {
+    var batchesChanges = false
+    var readOverride: PasteboardItem.Representation?
     private(set) var changeCount = 0
     private(set) var items: [PasteboardItem]
     private(set) var lastOptions: PasteboardWriteOptions?
@@ -278,7 +412,9 @@ private final class InMemoryPasteboardStore: PasteboardStore {
         self.items = items
         lastOptions = options
         writeCount += 1
-        changeCount += 1
+        if !batchesChanges {
+            changeCount += 1
+        }
         return changeCount
     }
 
@@ -286,6 +422,9 @@ private final class InMemoryPasteboardStore: PasteboardStore {
         ofExactType type: UTType
     ) throws -> PasteboardItem.Representation? {
         selectiveReadCount += 1
+        if let readOverride {
+            return readOverride
+        }
         return items
             .lazy
             .flatMap(\.representations)
@@ -296,7 +435,9 @@ private final class InMemoryPasteboardStore: PasteboardStore {
 
     func removeAllItems() -> Int {
         items = []
-        changeCount += 1
+        if !batchesChanges {
+            changeCount += 1
+        }
         return changeCount
     }
 

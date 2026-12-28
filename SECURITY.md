@@ -32,7 +32,10 @@ The app pasteboard destination uses a unique named pasteboard. It is intended
 for in-app workflows, but it is not a cryptographic isolation boundary. Apps
 signed by the same team may share named pasteboards when they know the name.
 
-Conditional cleanup is best-effort. UIKit does not expose an atomic
+Conditional cleanup checks the latest write ID for the store on the same
+facade and the system change count. UIKit can batch count updates, so changes
+by other writers may not be visible immediately. Cleanup is best-effort.
+UIKit does not expose an atomic
 compare-and-clear operation, so another writer can theoretically race the final
 change-count check.
 

@@ -26,7 +26,7 @@ public final class ProtectedPasteboard {
         /// The requested operating-system expiration date, if any.
         public let expirationDate: Date?
 
-        fileprivate let ownerID: UUID
+        fileprivate let writeID: UUID
         fileprivate let changeCount: Int
 
         /// Returns whether the requested expiration date has passed.
@@ -65,7 +65,29 @@ public final class ProtectedPasteboard {
         }
     }
 
-    private let ownerID = UUID()
+    /// Errors validating a resolved deadline or a store representation.
+    public enum ValidationError: Swift.Error, Sendable, Equatable, LocalizedError {
+        /// The resolved expiration must be finite and later than the write date.
+        case invalidExpirationDate
+        /// A URL representation could not be decoded as a URL.
+        case invalidURL
+        /// The store returned a different representation than requested.
+        case unexpectedRepresentationType
+
+        public var errorDescription: String? {
+            switch self {
+            case .invalidExpirationDate:
+                "The expiration date must be finite and in the future."
+            case .invalidURL:
+                "The URL representation is invalid."
+            case .unexpectedRepresentationType:
+                "The store returned an unexpected representation type."
+            }
+        }
+    }
+
+    // UIKit may batch change counts across multiple writes in one event loop.
+    private var latestWriteIDs: [ObjectIdentifier: UUID] = [:]
     private let systemStore: any PasteboardStore
     private let appPasteboardStore: any PasteboardStore
     private let now: () -> Date
@@ -108,20 +130,30 @@ public final class ProtectedPasteboard {
 
         let writeDate = now()
         let expirationDate = configuration.expiration.date(relativeTo: writeDate)
+        if let expirationDate {
+            guard expirationDate.timeIntervalSinceReferenceDate.isFinite,
+                  expirationDate > writeDate else {
+                throw ValidationError.invalidExpirationDate
+            }
+        }
+
         let options = PasteboardWriteOptions(
             localOnly: configuration.destination.localOnly,
             expirationDate: expirationDate
         )
-        let changeCount = try store(for: configuration.destination).replaceItems(
+        let target = store(for: configuration.destination)
+        let changeCount = try target.replaceItems(
             items,
             options: options
         )
 
+        let writeID = UUID()
+        latestWriteIDs[ObjectIdentifier(target)] = writeID
         return Receipt(
             location: configuration.destination.location,
             writtenAt: writeDate,
             expirationDate: expirationDate,
-            ownerID: ownerID,
+            writeID: writeID,
             changeCount: changeCount
         )
     }
@@ -142,7 +174,10 @@ public final class ProtectedPasteboard {
         store(at: location).snapshot()
     }
 
-    /// Reads the first representation with exactly the requested type.
+    /// Reads the first item advertising the exact requested type.
+    ///
+    /// UIKit can synthesize representations. An advertised type does not identify
+    /// the original source format.
     ///
     /// The method name is an API-level reminder, not proof of user intent. Call
     /// it only from a system paste action, `UIPasteControl`, or an equivalent
@@ -157,13 +192,14 @@ public final class ProtectedPasteboard {
             throw Error.invalidMaximumByteCount
         }
 
-        guard let data = try store(at: location)
-            .readFirstRepresentation(ofExactType: type)?
-            .data
-        else {
+        guard let representation = try store(at: location).readFirstRepresentation(ofExactType: type) else {
             return nil
         }
+        guard representation.type == type else {
+            throw ValidationError.unexpectedRepresentationType
+        }
 
+        let data = representation.data
         guard data.count <= maximumByteCount else {
             throw Error.payloadTooLarge(
                 actual: data.count,
@@ -208,27 +244,26 @@ public final class ProtectedPasteboard {
             }
     }
 
-    /// Clears a write only when it belongs to this facade and its change count
-    /// is still current.
+    /// Clears only the latest write by this facade at the receipt's location,
+    /// provided its observed change count is still current.
     ///
     /// This is best-effort: `UIPasteboard` has no atomic compare-and-clear API.
     @discardableResult
     public func clear(ifCurrent receipt: Receipt) -> Bool {
-        guard receipt.ownerID == ownerID else {
-            return false
-        }
-
         let target = store(at: receipt.location)
-        guard target.changeCount == receipt.changeCount else {
+        guard latestWriteIDs[ObjectIdentifier(target)] == receipt.writeID,
+              target.changeCount == receipt.changeCount else {
             return false
         }
-        target.removeAllItems()
+        clear(location: receipt.location)
         return true
     }
 
     /// Explicitly clears the selected destination regardless of current content.
     public func clear(location: PasteboardLocation) {
-        store(at: location).removeAllItems()
+        let target = store(at: location)
+        latestWriteIDs[ObjectIdentifier(target)] = nil
+        target.removeAllItems()
     }
 
     private func validate(
@@ -251,15 +286,14 @@ public final class ProtectedPasteboard {
 
         var total = 0
         for representation in items.lazy.flatMap(\.representations) {
-            let byteCount = representation.data.count
-            guard byteCount <= maximum - total else {
-                let actual = total.addingReportingOverflow(byteCount)
-                throw Error.payloadTooLarge(
-                    actual: actual.overflow ? .max : actual.partialValue,
-                    maximum: maximum
-                )
+            let sum = total.addingReportingOverflow(representation.data.count)
+            guard !sum.overflow else {
+                throw Error.payloadTooLarge(actual: .max, maximum: maximum)
             }
-            total += byteCount
+            total = sum.partialValue
+        }
+        guard total <= maximum else {
+            throw Error.payloadTooLarge(actual: total, maximum: maximum)
         }
     }
 

@@ -27,15 +27,18 @@ expires.
 
 ### Writing content
 
-- ``ProtectedPasteboard/write(_:policy:)``
+- ``ProtectedPasteboard/write(_:policy:)-(String,_)``
+- ``ProtectedPasteboard/write(_:policy:)-(PasteboardItem,_)``
+- ``ProtectedPasteboard/write(_:policy:)-([PasteboardItem],_)``
 - ``PasteboardItem``
 - ``PasteboardPolicy``
 - ``ProtectedPasteboard/Receipt``
+- ``ProtectedPasteboard/ValidationError``
 
 ### Reading and inspecting
 
 - ``ProtectedPasteboard/readDataAfterUserAction(ofExactType:maximumByteCount:from:)``
-- ``ProtectedPasteboard/readStringAfterUserAction(from:)``
+- ``ProtectedPasteboard/readStringAfterUserAction(from:maximumByteCount:)``
 - ``ProtectedPasteboard/advertisesContent(conformingTo:at:)``
 - ``ProtectedPasteboard/inspect(location:)``
 - ``PasteboardSnapshot``

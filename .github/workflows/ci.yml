@@ -5,19 +5,67 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: macos-latest
+    name: test (${{ matrix.xcode }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - xcode: Xcode_26.0
+            runner: macos-26-intel
+          - xcode: Xcode
+            runner: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/${{ matrix.xcode }}.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: sudo xcode-select --switch /Applications/Xcode.app
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
       - name: Run unit tests
         run: swift test -Xswiftc -warnings-as-errors
-      - name: Build UIKit adapter
+      - name: Build UIKit with the minimum supported toolchain
+        if: matrix.xcode == 'Xcode_26.0'
         run: >-
           xcodebuild -quiet
           -scheme ProtectedPasteboard
           -destination 'generic/platform=iOS Simulator'
           SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
           build
+      - name: Run UIKit integration tests
+        if: matrix.xcode == 'Xcode'
+        run: |
+          simulator=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for runtime, entries in devices.items()
+                     if ".iOS-" in runtime for d in entries if d["name"].startswith("iPhone")))
+          ')
+          xcodebuild -scheme ProtectedPasteboard \
+            -destination "platform=iOS Simulator,id=$simulator" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES test
+      - name: Build documentation
+        if: matrix.xcode == 'Xcode'
+        run: >-
+          xcodebuild -quiet
+          -scheme ProtectedPasteboard
+          -destination 'generic/platform=iOS Simulator'
+          OTHER_DOCC_FLAGS=--warnings-as-errors
+          docbuild
+      - name: Check public API against the latest release on this branch
+        if: matrix.xcode == 'Xcode'
+        run: |
+          if baseline=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null); then
+            swift package diagnose-api-breaking-changes "$baseline"
+          else
+            echo "No previous version tag found. Skipping API comparison."
+          fi
