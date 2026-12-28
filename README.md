@@ -30,10 +30,10 @@ The policy engine is platform-neutral enough to test on macOS. The production ad
 
 ## Installation
 
-Until the first version tag, select the `main` branch in Xcode or declare the branch in `Package.swift`.
+In Xcode, add `https://github.com/yatimi/ProtectedPasteboard` starting at version `0.1.0`, or declare the dependency in `Package.swift`.
 
 ```swift
-.package(url: "https://github.com/yatimi/ProtectedPasteboard", branch: "main")
+.package(url: "https://github.com/yatimi/ProtectedPasteboard", from: "0.1.0")
 ```
 
 Then add `ProtectedPasteboard` to your target dependencies.
