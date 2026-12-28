@@ -10,11 +10,16 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
+    name: test (${{ matrix.xcode }})
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        xcode: [Xcode_26.0, Xcode]
+        include:
+          - xcode: Xcode_26.0
+            runner: macos-26-intel
+          - xcode: Xcode
+            runner: macos-26
     env:
       DEVELOPER_DIR: /Applications/${{ matrix.xcode }}.app/Contents/Developer
     steps:
