@@ -1,4 +1,9 @@
-# ProtectedPasteboard
+<h1 align="center">
+  <picture>
+    <source media="(max-width: 700px)" srcset="Documentation/Cover-mobile.svg" />
+    <img src="Documentation/Cover.svg" width="100%" alt="ProtectedPasteboard — Clipboard policies for iOS" />
+  </picture>
+</h1>
 
 A policy-driven pasteboard security library for banking, crypto, and privacy-sensitive iOS apps.
 
