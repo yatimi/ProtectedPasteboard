@@ -56,10 +56,10 @@ public final class UIKitPasteboardStore: PasteboardStore {
         _ items: [PasteboardItem],
         options: PasteboardWriteOptions
     ) throws -> Int {
-        let payload = items.map { item in
-            Dictionary(uniqueKeysWithValues: item.representations.map { representation in
-                (representation.type.identifier, representation.data)
-            })
+        let payload = try items.map { item in
+            try item.representations.reduce(into: [String: Any]()) { values, representation in
+                values[representation.type.identifier] = try pasteboardValue(for: representation)
+            }
         }
 
         var uiOptions: [UIPasteboard.OptionsKey: Any] = [
@@ -77,19 +77,31 @@ public final class UIKitPasteboardStore: PasteboardStore {
     public func readFirstRepresentation(
         ofExactType requestedType: UTType
     ) throws -> PasteboardItem.Representation? {
-        let itemCount = pasteboard.numberOfItems
-        guard itemCount > 0 else {
+        // UIKit may resolve parent types. Check fresh identifiers before requesting bytes.
+        let initialChangeCount = changeCount
+        let identifier = requestedType.identifier
+        let types = pasteboard.types(forItemSet: nil)
+        guard let index = types?.firstIndex(where: { $0.contains(identifier) }),
+              changeCount == initialChangeCount else {
             return nil
         }
 
-        let itemSet = IndexSet(integersIn: 0..<itemCount)
-        guard let data = pasteboard.data(
-            forPasteboardType: requestedType.identifier,
-            inItemSet: itemSet
-        )?.first else {
+        let itemSet = IndexSet(integer: index)
+        let data: Data?
+        if requestedType == .url {
+            // Preserve PasteboardItem.url's UTF-8 encoding for native URL objects.
+            let value = pasteboard.values(forPasteboardType: identifier, inItemSet: itemSet)?.first
+            if let url = value as? URL {
+                data = Data(url.absoluteString.utf8)
+            } else {
+                data = value as? Data
+            }
+        } else {
+            data = pasteboard.data(forPasteboardType: identifier, inItemSet: itemSet)?.first
+        }
+        guard let data, changeCount == initialChangeCount else {
             return nil
         }
-
         return PasteboardItem.Representation(type: requestedType, data: data)
     }
 
@@ -100,14 +112,23 @@ public final class UIKitPasteboardStore: PasteboardStore {
         return pasteboard.changeCount
     }
 
-    private func makeSnapshot(changeCount: Int) -> PasteboardSnapshot {
-        let itemCount = pasteboard.numberOfItems
-        guard itemCount > 0 else {
-            return PasteboardSnapshot(changeCount: changeCount, items: [])
+    private func pasteboardValue(for representation: PasteboardItem.Representation) throws -> Any {
+        guard representation.type == .url else {
+            return representation.data
         }
 
-        let itemSet = IndexSet(integersIn: 0..<itemCount)
-        let items = pasteboard.types(forItemSet: itemSet)?.map { identifiers in
+        // UIKit's URL accessor expects a native object. Reject implicit URL repairs.
+        guard let string = String(data: representation.data, encoding: .utf8),
+              !string.isEmpty,
+              let url = URL(string: string),
+              url.absoluteString == string else {
+            throw ProtectedPasteboard.ValidationError.invalidURL
+        }
+        return url as NSURL
+    }
+
+    private func makeSnapshot(changeCount: Int) -> PasteboardSnapshot {
+        let items = pasteboard.types(forItemSet: nil)?.map { identifiers in
             PasteboardSnapshot.Item(typeIdentifiers: identifiers)
         } ?? []
         return PasteboardSnapshot(changeCount: changeCount, items: items)
