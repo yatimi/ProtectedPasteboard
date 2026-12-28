@@ -25,10 +25,10 @@ The policy engine is platform-neutral enough to test on macOS. The production ad
 
 ## Installation
 
-Add the package URL in Xcode or declare it in `Package.swift`:
+Until the first version tag, select the `main` branch in Xcode or declare the branch in `Package.swift`.
 
 ```swift
-.package(url: "https://github.com/yatimi/ProtectedPasteboard", from: "0.1.0")
+.package(url: "https://github.com/yatimi/ProtectedPasteboard", branch: "main")
 ```
 
 Then add `ProtectedPasteboard` to your target dependencies.
@@ -93,6 +93,10 @@ let imageData = try pasteboard.readDataAfterUserAction(
 )
 ```
 
+Exact reads select the first item advertising the requested identifier. UIKit
+may synthesize additional representations when copying content. A match does
+not prove which format the source app originally supplied.
+
 The limit prevents oversized data from propagating through the application,
 although UIKit may materialize provider-backed data before the library can
 measure it.
@@ -128,6 +132,11 @@ pasteboard.clear(ifCurrent: receipt)
 | `.oneTimeCode` | System | Disabled | 30 seconds | Short-lived verification codes |
 | `.appPasteboard` | App pasteboard | N/A | When replaced | Copy/paste inside the app |
 | `.prohibited(reason:)` | None | Disabled | N/A | Seed phrases, private keys, PINs, CVVs |
+
+An expiration must still be in the future when writing. An elapsed deadline
+throws `ProtectedPasteboard.ValidationError.invalidExpirationDate` before the
+store is modified. For `.url`, supply a URL via `PasteboardItem.url(_:)` or its
+UTF-8 encoded URL string. UIKit writes it as a native URL object.
 
 Every policy is a normal value, so teams can define audited domain-specific presets:
 

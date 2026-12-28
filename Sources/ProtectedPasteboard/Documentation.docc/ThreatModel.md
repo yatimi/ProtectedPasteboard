@@ -36,7 +36,9 @@ user interaction.
 
 ## Cleanup races
 
-A receipt is bound to the facade that created it and records the pasteboard
-change count after writing. Conditional cleanup checks both before clearing.
+Each facade tracks a unique ID for its latest successful write in each store.
+Conditional cleanup checks this ID and the observed pasteboard change count.
+The ID distinguishes consecutive writes even when UIKit batches count updates.
+A change to the observed count prevents cleanup, including delayed updates.
 UIKit does not offer an atomic compare-and-clear operation, so cleanup remains
 best-effort if another process writes during that final operation.
