@@ -24,3 +24,16 @@ Before submitting a change:
 - UIKit access remains `MainActor` isolated.
 - New dependencies require a clear security and maintenance justification.
 - Public API additions need a realistic banking, crypto, or privacy use case.
+
+## Continuous integration
+
+Pull requests targeting `main` and pushes to `main` run the Swift tests, compile
+UIKit against the iOS Simulator SDK and compare the iOS API with the nearest
+reachable version tag. These checks use Xcode 26.0 without booting a simulator.
+Changes limited to root Markdown files, `Documentation/` or DocC catalogs skip
+the automatic run.
+
+For UIKit changes, documentation changes and release candidates, use
+**Actions → CI → Run workflow** on the branch you want to test. This also runs
+the integration tests on an iPhone simulator and builds DocC with warnings
+treated as errors using the runner's default Xcode.
