@@ -28,8 +28,9 @@ Before submitting a change:
 ## Continuous integration
 
 Pull requests targeting `main` and pushes to `main` run the Swift tests, compile
-UIKit against the iOS Simulator SDK and compare the iOS API with the nearest
+UIKit against the iOS Simulator SDK and compare the macOS API with the nearest
 reachable version tag. These checks use Xcode 26.0 without booting a simulator.
+The API comparison excludes UIKit-only declarations.
 Changes limited to root Markdown files, `Documentation/` or DocC catalogs skip
 the automatic run.
 

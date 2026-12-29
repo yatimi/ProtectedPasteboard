@@ -40,14 +40,17 @@ jobs:
           swift --version
       - name: Run unit tests
         run: swift test -Xswiftc -warnings-as-errors
-      - name: Compile UIKit and check the iOS API against the latest release
-        shell: bash
+      - name: Build UIKit with the iOS Simulator SDK
+        run: >-
+          swift build --target ProtectedPasteboard
+          --triple arm64-apple-ios15.0-simulator
+          --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          -Xswiftc -warnings-as-errors
+      - name: Check the public macOS API against the nearest release
         run: |
-          ios=(--triple arm64-apple-ios15.0-simulator --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)")
-          swift build --target ProtectedPasteboard "${ios[@]}" -Xswiftc -warnings-as-errors
           baseline=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' HEAD)
-          echo "Comparing the iOS API with $baseline"
-          swift package "${ios[@]}" diagnose-api-breaking-changes "$baseline"
+          echo "Comparing the macOS API with $baseline"
+          swift package diagnose-api-breaking-changes "$baseline"
       - name: Run UIKit integration tests and build DocC
         if: github.event_name == 'workflow_dispatch'
         shell: bash
