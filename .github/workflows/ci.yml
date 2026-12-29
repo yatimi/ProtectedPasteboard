@@ -33,14 +33,13 @@ jobs:
           swift --version
       - name: Run unit tests
         run: swift test -Xswiftc -warnings-as-errors
-      - name: Build UIKit with the minimum supported toolchain
+      - name: Build UIKit with SwiftPM on the minimum supported toolchain
         if: matrix.xcode == 'Xcode_26.0'
         run: >-
-          xcodebuild -quiet
-          -scheme ProtectedPasteboard
-          -destination 'generic/platform=iOS Simulator'
-          SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
-          build
+          swift build --target ProtectedPasteboard
+          --triple arm64-apple-ios15.0-simulator
+          --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          -Xswiftc -warnings-as-errors
       - name: Run UIKit integration tests
         if: matrix.xcode == 'Xcode'
         run: |
