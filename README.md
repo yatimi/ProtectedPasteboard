@@ -128,7 +128,37 @@ Clear only if the pasteboard still contains your write:
 pasteboard.clear(ifCurrent: receipt)
 ```
 
-## Built-in policies
+## Reusable read policies
+
+On the development branch, use a reader to apply the same rules every time
+a field receives a paste. The direct read methods from 0.1.0 remain available.
+
+```swift
+let recipientPolicy = try PasteboardReadPolicy(
+    allowedTypes: .exact([.utf8PlainText]),
+    maximumByteCount: 512
+)
+let reader = pasteboard.reader(policy: recipientPolicy)
+
+// Inside the user's Paste action:
+let recipient = try reader.readStringAfterUserAction()
+```
+
+Creating a reader reads no metadata or content. Each call checks the requested
+type before accessing the selected store (system by default, or pass
+`from: .appPasteboard`). The rules apply only to that reader.
+
+- `.exact` permits listed identifiers. Text reads always request `.utf8PlainText`.
+- `.conforming(to: [.image])` permits a request for `.png`. If only JPEG is
+  advertised, `reader.readDataAfterUserAction(ofExactType: .png)` returns `nil`.
+- `.any` permits any requested type. Every policy still requires a positive byte limit.
+
+A denied request throws `disallowedType`. An unavailable representation returns
+`nil`. The first exact match must fit the byte limit before decoding. Oversized
+or malformed text throws an error even if a later item would pass. Validate
+the resulting value against your application's own rules before using it.
+
+## Built-in write policies
 
 | Policy | Scope | Universal Clipboard | Expiration | Intended use |
 | --- | --- | --- | --- | --- |
@@ -157,7 +187,8 @@ let walletAddressPolicy = try PasteboardPolicy(
 ## Architecture
 
 - `ProtectedPasteboard` is the policy-enforcing facade.
-- `PasteboardPolicy` contains explicit security decisions.
+- `PasteboardPolicy` defines write rules.
+- `PasteboardReadPolicy` limits reads through a `ProtectedPasteboard.Reader`.
 - `PasteboardStore` is the dependency-injection boundary.
 - `UIKitPasteboardStore` adapts `UIPasteboard`.
 - `PasteboardItem` preserves multiple UTType representations for writes.

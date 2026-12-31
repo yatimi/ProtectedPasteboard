@@ -13,6 +13,27 @@ import ProtectedPasteboard
 
 @MainActor
 struct UIKitPasteboardStoreTests {
+    @Test("A scoped reader enforces the byte limit on UIKit text")
+    func scopedReader() throws {
+        try withPasteboard { board, store in
+            let pasteboard = ProtectedPasteboard(systemStore: store, appPasteboardStore: store)
+            let policy = try PasteboardReadPolicy(allowedTypes: .conforming(to: [.text]), maximumByteCount: 2)
+            let reader = pasteboard.reader(policy: policy)
+            let key = UTType.utf8PlainText.identifier
+            board.items = [
+                [key: Data("OK".utf8), UTType.html.identifier: Data("<b>other</b>".utf8)],
+                [key: Data("NO".utf8)],
+            ]
+            #expect(board.types(forItemSet: nil)?.first?.contains(UTType.html.identifier) == true)
+            #expect(try reader.readStringAfterUserAction() == "OK")
+
+            board.setData(Data("abc".utf8), forPasteboardType: UTType.utf8PlainText.identifier)
+            #expect(throws: ProtectedPasteboard.Error.payloadTooLarge(actual: 3, maximum: 2)) {
+                try reader.readStringAfterUserAction()
+            }
+        }
+    }
+
     @Test("Exact reads reject compatible parent types", arguments: [UTType.plainText, .text, .data])
     func exactReadsRejectParentTypes(_ type: UTType) throws {
         try withPasteboard { board, store in
