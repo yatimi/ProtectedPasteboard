@@ -34,6 +34,17 @@ library cannot prove that an interaction occurred. Invoke them from a standard
 paste action, `UIPasteControl` on iOS 16 or later, or an equivalent explicit
 user interaction.
 
+Create a ``ProtectedPasteboard/Reader`` to restrict the types a caller can
+request and the bytes returned by each read. Creating the reader does not
+inspect the pasteboard. Each allowed request reads current content and may
+trigger a permission prompt.
+
+Type conformance authorizes a request. The store still selects the first
+item advertising the exact identifier, including representations UIKit may
+synthesize. A read does not enforce a single-item pasteboard, authenticate
+the source, or validate the meaning of the bytes. UIKit may load data before
+the reader can reject an oversized representation.
+
 ## Cleanup races
 
 Each facade tracks a unique ID for its latest successful write in each store.

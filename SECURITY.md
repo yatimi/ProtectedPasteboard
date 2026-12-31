@@ -16,6 +16,12 @@ ProtectedPasteboard is intended to reduce accidental exposure caused by unsafe d
 - avoid passive payload reads;
 - avoid clearing content copied after the application's own write.
 
+A reader rejects disallowed type requests before any store access. Pass a
+reader to code that only needs restricted reads. Code with access to the
+facade or underlying store can still read independently. The byte limit
+applies to the selected representation after loading. It cannot bound the
+memory UIKit uses to materialize data or verify the source of a paste.
+
 ## Non-goals
 
 ProtectedPasteboard cannot:

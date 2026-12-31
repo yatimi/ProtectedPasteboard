@@ -37,6 +37,9 @@ expires.
 
 ### Reading and inspecting
 
+- ``PasteboardReadPolicy``
+- ``ProtectedPasteboard/reader(policy:from:)``
+- ``ProtectedPasteboard/Reader``
 - ``ProtectedPasteboard/readDataAfterUserAction(ofExactType:maximumByteCount:from:)``
 - ``ProtectedPasteboard/readStringAfterUserAction(from:maximumByteCount:)``
 - ``ProtectedPasteboard/advertisesContent(conformingTo:at:)``
