@@ -75,7 +75,24 @@ public enum PasteboardPolicy: Sendable, Equatable {
             /// Permit types that conform to at least one type in the set.
             case conforming(to: Set<UTType>)
 
-            func contains(_ candidate: UTType) -> Bool {
+            func validateNonEmpty() throws {
+                switch self {
+                case .any:
+                    break
+                case let .exact(types), let .conforming(types):
+                    guard types.isEmpty == false else {
+                        throw ValidationError.emptyTypeSet
+                    }
+                }
+            }
+
+            func validate(_ type: UTType) throws {
+                guard contains(type) else {
+                    throw ProtectedPasteboard.Error.disallowedType(type.identifier)
+                }
+            }
+
+            private func contains(_ candidate: UTType) -> Bool {
                 switch self {
                 case .any:
                     true
@@ -148,14 +165,7 @@ public enum PasteboardPolicy: Sendable, Equatable {
                 throw ValidationError.nonPositivePayloadLimit
             }
 
-            switch allowedTypes {
-            case .any:
-                break
-            case let .exact(types), let .conforming(types):
-                guard types.isEmpty == false else {
-                    throw ValidationError.emptyTypeSet
-                }
-            }
+            try allowedTypes.validateNonEmpty()
 
             self.destination = destination
             self.expiration = expiration

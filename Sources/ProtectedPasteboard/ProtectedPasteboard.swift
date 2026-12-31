@@ -86,6 +86,8 @@ public final class ProtectedPasteboard {
         }
     }
 
+    static let stringRepresentationType = UTType.utf8PlainText
+
     // UIKit may batch change counts across multiple writes in one event loop.
     private var latestWriteIDs: [ObjectIdentifier: UUID] = [:]
     private let systemStore: any PasteboardStore
@@ -215,7 +217,7 @@ public final class ProtectedPasteboard {
         maximumByteCount: Int = 64 * 1_024
     ) throws -> String? {
         guard let data = try readDataAfterUserAction(
-            ofExactType: .utf8PlainText,
+            ofExactType: Self.stringRepresentationType,
             maximumByteCount: maximumByteCount,
             from: location
         )
@@ -275,9 +277,7 @@ public final class ProtectedPasteboard {
         }
 
         for representation in items.lazy.flatMap(\.representations) {
-            guard configuration.allowedTypes.contains(representation.type) else {
-                throw Error.disallowedType(representation.type.identifier)
-            }
+            try configuration.allowedTypes.validate(representation.type)
         }
 
         guard let maximum = configuration.maximumPayloadSize else {
