@@ -29,10 +29,10 @@ pasteboards if they know the name.
 
 ## Reading
 
-Methods whose names end in `AfterUserAction` are reminders for the caller. The
-library cannot prove that an interaction occurred. Invoke them from a standard
-paste action, `UIPasteControl` on iOS 16 or later, or an equivalent explicit
-user interaction.
+Methods whose names end in `AfterUserAction` read a live store. Call them only
+after an explicit user interaction. The library cannot prove that an
+interaction occurred. When the system supplies item providers for a paste
+action, use ``ProtectedPasteboard/readString(from:policy:)`` with those providers.
 
 Create a ``ProtectedPasteboard/Reader`` to restrict the types a caller can
 request and the bytes returned by each read. Creating the reader does not
@@ -60,6 +60,24 @@ after loading. An observed change discards the result. Wait for another user
 action before retrying. UIKit can delay change-count updates, so a replacement
 with the same item count may escape detection. These checks cannot authenticate
 the source or provide an atomic snapshot.
+
+### Item providers
+
+Pass the full array from the paste action. A single-item policy counts the
+entries it receives, including duplicates. The system or the caller may have
+filtered the original set. Checking the current pasteboard would observe a
+different point in time. The provider path never consults a store.
+
+An exact registration only tells you what the provider offers. For example,
+a URL can also supply UTF-8 text. The provider can generate data on demand,
+load a file into memory, or fail before delivering bytes. The byte limit
+applies after loading and before decoding. It cannot bound peak memory.
+
+Cancellation ends the wait and requests cancellation of an active load.
+The provider may continue working. Without a reply or cancellation the task
+can remain suspended. Discard stale results after the user edits a field or
+leaves the screen. Keep provider errors and their metadata out of logs.
+See <doc:PastingText> for an example.
 
 ## Cleanup races
 
