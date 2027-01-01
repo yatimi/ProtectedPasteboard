@@ -86,8 +86,6 @@ public final class ProtectedPasteboard {
         }
     }
 
-    static let stringRepresentationType = UTType.utf8PlainText
-
     // UIKit may batch change counts across multiple writes in one event loop.
     private var latestWriteIDs: [ObjectIdentifier: UUID] = [:]
     private let systemStore: any PasteboardStore
@@ -190,25 +188,8 @@ public final class ProtectedPasteboard {
         maximumByteCount: Int,
         from location: PasteboardLocation = .system
     ) throws -> Data? {
-        guard maximumByteCount > 0 else {
-            throw Error.invalidMaximumByteCount
-        }
-
-        guard let representation = try store(at: location).readFirstRepresentation(ofExactType: type) else {
-            return nil
-        }
-        guard representation.type == type else {
-            throw ValidationError.unexpectedRepresentationType
-        }
-
-        let data = representation.data
-        guard data.count <= maximumByteCount else {
-            throw Error.payloadTooLarge(
-                actual: data.count,
-                maximum: maximumByteCount
-            )
-        }
-        return data
+        try defaultReader(from: location, maximumByteCount: maximumByteCount)
+            .readDataAfterUserAction(ofExactType: type)
     }
 
     /// Reads the first exact UTF-8 plain-text representation after a user action.
@@ -216,19 +197,8 @@ public final class ProtectedPasteboard {
         from location: PasteboardLocation = .system,
         maximumByteCount: Int = 64 * 1_024
     ) throws -> String? {
-        guard let data = try readDataAfterUserAction(
-            ofExactType: Self.stringRepresentationType,
-            maximumByteCount: maximumByteCount,
-            from: location
-        )
-        else {
-            return nil
-        }
-
-        guard let value = String(data: data, encoding: .utf8) else {
-            throw Error.invalidUTF8
-        }
-        return value
+        try defaultReader(from: location, maximumByteCount: maximumByteCount)
+            .readStringAfterUserAction()
     }
 
     /// Returns whether metadata advertises a representation conforming to `type`.
@@ -266,6 +236,29 @@ public final class ProtectedPasteboard {
         let target = store(at: location)
         latestWriteIDs[ObjectIdentifier(target)] = nil
         target.removeAllItems()
+    }
+
+    func readRepresentation(
+        ofExactType type: UTType,
+        from location: PasteboardLocation,
+        requiresSingleItem: Bool
+    ) throws -> PasteboardItem.Representation? {
+        let target = store(at: location)
+        guard requiresSingleItem else {
+            return try target.readFirstRepresentation(ofExactType: type)
+        }
+        guard let singleItemStore = target as? any SingleItemPasteboardReading else {
+            throw PasteboardReadPolicy.ItemSelectionError.unsupportedByStore
+        }
+        return try singleItemStore.readRepresentationFromSingleItem(ofExactType: type)
+    }
+
+    private func defaultReader(
+        from location: PasteboardLocation,
+        maximumByteCount: Int
+    ) throws -> Reader {
+        let policy = try PasteboardReadPolicy(allowedTypes: .any, maximumByteCount: maximumByteCount)
+        return reader(policy: policy, from: location)
     }
 
     private func validate(

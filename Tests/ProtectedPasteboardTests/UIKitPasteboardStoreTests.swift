@@ -13,6 +13,29 @@ import ProtectedPasteboard
 
 @MainActor
 struct UIKitPasteboardStoreTests {
+    @Test("Single-item reads count items before matching and use fresh pasteboard state")
+    func singleItemSelection() throws {
+        try withPasteboard { board, store in
+            let pasteboard = ProtectedPasteboard(systemStore: InMemoryPasteboardStore(), appPasteboardStore: store)
+            let policy = try PasteboardReadPolicy(allowedTypes: .exact([.utf8PlainText]), maximumByteCount: 2)
+            let reader = pasteboard.reader(policy: policy.requiringSingleItem(), from: .appPasteboard)
+            let key = UTType.utf8PlainText.identifier
+            let text = [key: Data("OK".utf8), UTType.html.identifier: Data("<b>other</b>".utf8)]
+            #expect(try reader.readStringAfterUserAction() == nil)
+            board.items = [text]
+            #expect(try reader.readStringAfterUserAction() == "OK")
+            #expect(store.snapshot().items.count == 1)
+
+            board.items = [["com.example.binary": Data([1])], text]
+            #expect(throws: PasteboardReadPolicy.ItemSelectionError.multipleItems) {
+                try reader.readStringAfterUserAction()
+            }
+            #expect(try pasteboard.readStringAfterUserAction(from: .appPasteboard) == "OK")
+            board.items = [[key: Data("hi".utf8)]]
+            #expect(try reader.readStringAfterUserAction() == "hi")
+        }
+    }
+
     @Test("A scoped reader enforces the byte limit on UIKit text")
     func scopedReader() throws {
         try withPasteboard { board, store in
@@ -42,6 +65,7 @@ struct UIKitPasteboardStoreTests {
             #expect(types.contains(UTType.utf8PlainText.identifier))
             #expect(!types.contains(type.identifier))
             #expect(try store.readFirstRepresentation(ofExactType: type) == nil)
+            #expect(try store.readRepresentationFromSingleItem(ofExactType: type) == nil)
         }
     }
 
@@ -69,6 +93,10 @@ struct UIKitPasteboardStoreTests {
             #expect(board.url == url)
             #expect(board.string == url.absoluteString)
             #expect(try store.readFirstRepresentation(ofExactType: .url)?.data == Data(url.absoluteString.utf8))
+            let policy = try PasteboardReadPolicy(allowedTypes: .exact([.url]), maximumByteCount: 128)
+            let pasteboard = ProtectedPasteboard(systemStore: store, appPasteboardStore: InMemoryPasteboardStore())
+            let reader = pasteboard.reader(policy: policy.requiringSingleItem())
+            #expect(try reader.readDataAfterUserAction(ofExactType: .url) == Data(url.absoluteString.utf8))
         }
     }
 

@@ -22,6 +22,13 @@ facade or underlying store can still read independently. The byte limit
 applies to the selected representation after loading. It cannot bound the
 memory UIKit uses to materialize data or verify the source of a paste.
 
+A reader using `requiringSingleItem()` checks the item count before matching types.
+A single item can still hold several representations or multiple values in one
+string. Validate the selected value before using it. Custom stores must enforce
+the count themselves through `SingleItemPasteboardReading`. The UIKit store
+discards results when it detects a change. A replacement with the same item
+count can go undetected while UIKit batches change-count updates.
+
 ## Non-goals
 
 ProtectedPasteboard cannot:

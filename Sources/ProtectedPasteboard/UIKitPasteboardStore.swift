@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 
 /// A UIKit-backed pasteboard store.
 @MainActor
-public final class UIKitPasteboardStore: PasteboardStore {
+public final class UIKitPasteboardStore: SingleItemPasteboardReading {
     fileprivate static let sharedSystemStore = UIKitPasteboardStore(pasteboard: .general)
     fileprivate static let sharedAppPasteboardStore = UIKitPasteboardStore(
         pasteboard: .withUniqueName()
@@ -86,6 +86,32 @@ public final class UIKitPasteboardStore: PasteboardStore {
             return nil
         }
 
+        guard let representation = readRepresentation(ofExactType: requestedType, at: index),
+              changeCount == initialChangeCount else {
+            return nil
+        }
+        return representation
+    }
+
+    /// Reads one exact representation if the pasteboard contains a single item.
+    ///
+    /// UIKit can batch changes. Checks around selection and loading detect
+    /// observable changes but cannot guarantee an atomic read.
+    public func readRepresentationFromSingleItem(
+        ofExactType type: UTType
+    ) throws -> PasteboardItem.Representation? {
+        try readStableSingleItem(
+            numberOfItems: { pasteboard.numberOfItems },
+            hasExactType: { pasteboard.types.contains(type.identifier) },
+            load: { readRepresentation(ofExactType: type, at: 0) }
+        )
+    }
+
+    private func readRepresentation(
+        ofExactType requestedType: UTType,
+        at index: Int
+    ) -> PasteboardItem.Representation? {
+        let identifier = requestedType.identifier
         let itemSet = IndexSet(integer: index)
         let data: Data?
         if requestedType == .url {
@@ -99,7 +125,7 @@ public final class UIKitPasteboardStore: PasteboardStore {
         } else {
             data = pasteboard.data(forPasteboardType: identifier, inItemSet: itemSet)?.first
         }
-        guard let data, changeCount == initialChangeCount else {
+        guard let data else {
             return nil
         }
         return PasteboardItem.Representation(type: requestedType, data: data)

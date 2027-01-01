@@ -9,7 +9,7 @@ import ProtectedPasteboard
 import UniformTypeIdentifiers
 
 @MainActor
-final class InMemoryPasteboardStore: PasteboardStore {
+class InMemoryPasteboardStore: PasteboardStore {
     var batchesChanges = false
     var readOverride: PasteboardItem.Representation?
     var readError: (any Error)?
