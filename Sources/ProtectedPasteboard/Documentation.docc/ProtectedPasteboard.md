@@ -38,6 +38,8 @@ expires.
 ### Reading and inspecting
 
 - ``PasteboardReadPolicy``
+- ``PasteboardReadPolicy/requiringSingleItem()``
+- ``PasteboardReadPolicy/ItemSelectionError``
 - ``ProtectedPasteboard/reader(policy:from:)``
 - ``ProtectedPasteboard/Reader``
 - ``ProtectedPasteboard/readDataAfterUserAction(ofExactType:maximumByteCount:from:)``
@@ -54,5 +56,6 @@ expires.
 ### Storage integration
 
 - ``PasteboardStore``
+- ``SingleItemPasteboardReading``
 - ``PasteboardWriteOptions``
 - ``UIKitPasteboardStore``

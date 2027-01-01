@@ -39,11 +39,27 @@ request and the bytes returned by each read. Creating the reader does not
 inspect the pasteboard. Each allowed request reads current content and may
 trigger a permission prompt.
 
-Type conformance authorizes a request. The store still selects the first
-item advertising the exact identifier, including representations UIKit may
-synthesize. A read does not enforce a single-item pasteboard, authenticate
-the source, or validate the meaning of the bytes. UIKit may load data before
-the reader can reject an oversized representation.
+Type conformance authorizes a request. By default, the store selects the
+first item advertising the exact identifier, including representations UIKit
+may synthesize. UIKit may load data before the reader can reject an oversized
+representation.
+
+### Single-item reads
+
+Use ``PasteboardReadPolicy/requiringSingleItem()`` when accepting one match
+from a larger paste could select unintended data. Stores must count all items
+before matching types. One item with both HTML and UTF-8 is eligible. A text
+item and a separate image cause the read to fail. An empty source returns
+`nil`. Check the value in your app because a single item can still contain
+multiple addresses or conflicting representations.
+
+The reader relies on ``SingleItemPasteboardReading`` to check the source during
+the read. An unsupported store fails without a fallback. The UIKit adapter
+uses fresh metadata and checks the item count and change count before and
+after loading. An observed change discards the result. Wait for another user
+action before retrying. UIKit can delay change-count updates, so a replacement
+with the same item count may escape detection. These checks cannot authenticate
+the source or provide an atomic snapshot.
 
 ## Cleanup races
 

@@ -98,7 +98,7 @@ let imageData = try pasteboard.readDataAfterUserAction(
 )
 ```
 
-Exact reads select the first item advertising the requested identifier. UIKit
+By default, reads select the first item advertising the requested identifier. UIKit
 may synthesize additional representations when copying content. A match does
 not prove which format the source app originally supplied.
 
@@ -157,6 +157,35 @@ A denied request throws `disallowedType`. An unavailable representation returns
 `nil`. The first exact match must fit the byte limit before decoding. Oversized
 or malformed text throws an error even if a later item would pass. Validate
 the resulting value against your application's own rules before using it.
+
+### Require one source item
+
+For a recipient field, reject a paste that contains multiple items, even if
+only one offers the requested type. Keep the original policy for fields that
+can accept the first match.
+
+```swift
+let singleRecipient = pasteboard.reader(policy: recipientPolicy.requiringSingleItem())
+
+// Inside the user's Paste action:
+let candidate = try singleRecipient.readStringAfterUserAction()
+```
+
+One item can provide both a URL and plain text. Two identical text items
+still count as two. An empty pasteboard or a missing exact type returns
+`nil`. One text item can contain several lines, so validate the recipient
+before using it.
+
+| `PasteboardReadPolicy.ItemSelectionError` | When it occurs |
+| --- | --- |
+| `.multipleItems` | The store found multiple items before matching types. |
+| `.sourceChanged` | The store detected a change during the read. Ask the user to paste again. |
+| `.unsupportedByStore` | The selected store does not conform to `SingleItemPasteboardReading`. |
+
+`UIKitPasteboardStore` checks the item count and change count around selection
+and loading. UIKit can batch changes, so these checks cannot guarantee an
+atomic read. Custom stores opt in by implementing `SingleItemPasteboardReading`.
+The reader never falls back to the first match when this check fails.
 
 ## Built-in write policies
 
