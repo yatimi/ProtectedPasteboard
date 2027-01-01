@@ -12,7 +12,7 @@ public struct PasteboardReadPolicy: Sendable, Equatable {
     /// The same type matching rules used for writes.
     public typealias AllowedTypes = PasteboardPolicy.Configuration.AllowedTypes
 
-    /// Reasons a store cannot complete a single-item read.
+    /// Reasons a single-item read can fail.
     public enum ItemSelectionError: Error, Sendable, Equatable, LocalizedError {
         /// The source contains multiple items, regardless of their types.
         case multipleItems
@@ -63,11 +63,18 @@ public struct PasteboardReadPolicy: Sendable, Equatable {
     /// Returns a copy that requires a single source item before selecting a type.
     ///
     /// One item may have multiple representations. An empty source still returns
-    /// `nil`. Stores without ``SingleItemPasteboardReading`` support throw
+    /// `nil`. For an array of item providers, each entry counts as one item.
+    /// Stores without ``SingleItemPasteboardReading`` support throw
     /// ``ItemSelectionError/unsupportedByStore`` instead of reading the first match.
     public func requiringSingleItem() -> Self {
         var policy = self
         policy.requiresSingleItem = true
         return policy
+    }
+
+    func validateByteCount(_ count: Int) throws {
+        guard count <= maximumByteCount else {
+            throw ProtectedPasteboard.Error.payloadTooLarge(actual: count, maximum: maximumByteCount)
+        }
     }
 }

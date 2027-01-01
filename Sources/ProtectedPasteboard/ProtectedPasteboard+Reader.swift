@@ -30,10 +30,7 @@ public extension ProtectedPasteboard {
             guard let data = try readDataAfterUserAction(ofExactType: .utf8PlainText) else {
                 return nil
             }
-            guard let value = String(data: data, encoding: .utf8) else {
-                throw ProtectedPasteboard.Error.invalidUTF8
-            }
-            return value
+            return try ProtectedPasteboard.decodeUTF8(data)
         }
 
         /// Reads the selected representation of the exact requested type, or
@@ -54,14 +51,8 @@ public extension ProtectedPasteboard {
                 throw ProtectedPasteboard.ValidationError.unexpectedRepresentationType
             }
 
-            let data = representation.data
-            guard data.count <= policy.maximumByteCount else {
-                throw ProtectedPasteboard.Error.payloadTooLarge(
-                    actual: data.count,
-                    maximum: policy.maximumByteCount
-                )
-            }
-            return data
+            try policy.validateByteCount(representation.data.count)
+            return representation.data
         }
     }
 
@@ -73,5 +64,12 @@ public extension ProtectedPasteboard {
         from location: PasteboardLocation = .system
     ) -> Reader {
         Reader(pasteboard: self, policy: policy, location: location)
+    }
+
+    internal static func decodeUTF8(_ data: Data) throws -> String {
+        guard let value = String(data: data, encoding: .utf8) else {
+            throw Error.invalidUTF8
+        }
+        return value
     }
 }
