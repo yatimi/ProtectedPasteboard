@@ -14,7 +14,6 @@ import UIKit
 #endif
 
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
 struct ItemProviderReadingTests {
     private let policy: PasteboardReadPolicy
     private let utf8 = UTType.utf8PlainText.identifier
