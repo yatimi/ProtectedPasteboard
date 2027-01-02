@@ -44,6 +44,7 @@ Use the app-wide production facade:
 
 ```swift
 import ProtectedPasteboard
+import UniformTypeIdentifiers
 
 @MainActor
 let pasteboard = ProtectedPasteboard.shared
@@ -60,7 +61,8 @@ let receipt = try pasteboard.write(
 
 The `.sensitive` policy disables Universal Clipboard, limits the content to text or URLs, caps its size, and requests removal after 60 seconds.
 
-Copy a one-time code:
+Copy a one-time code with a 30-second expiration and a 1,024-byte UTF-8 limit.
+Validate the format of the code in your app.
 
 ```swift
 try pasteboard.write("481920", policy: .oneTimeCode)
@@ -72,15 +74,26 @@ Use the nonpersistent app pasteboard for in-app workflows:
 try pasteboard.write("internal value", policy: .appPasteboard)
 ```
 
-Prohibit copying a secret:
+For secrets, disable Copy before reading the field. For example, configure
+your copy button from the field's policy.
 
 ```swift
 let seedPhrasePolicy = PasteboardPolicy.prohibited(
     reason: "Seed phrases must never enter a pasteboard."
 )
 
-try pasteboard.write(seedPhrase, policy: seedPhrasePolicy)
+if case .prohibited = seedPhrasePolicy {
+    copyButton.isEnabled = false
+}
 ```
+
+This disables only the button. Check the field's edit menu and keyboard
+shortcuts too. They can copy text without going through the facade.
+
+Keep the reason static because it appears in the error description. The
+development branch rejects prohibited string writes before encoding the
+text as UTF-8. A `PasteboardItem` you construct yourself already holds the
+encoded data.
 
 Read only after an explicit user action:
 
@@ -122,11 +135,15 @@ if pasteboard.advertisesContent(conformingTo: .url) {
 
 Advertised metadata does not guarantee that a provider-backed payload will load.
 
-Clear only if the pasteboard still contains your write:
+Use the receipt for best-effort cleanup from the same facade.
 
 ```swift
 pasteboard.clear(ifCurrent: receipt)
 ```
+
+If cleanup returns `false`, leave the pasteboard alone. An unconditional
+clear could erase newer content. On the development branch, a nested write
+or clear through the same facade and store can invalidate both receipts.
 
 ## Reusable read policies
 

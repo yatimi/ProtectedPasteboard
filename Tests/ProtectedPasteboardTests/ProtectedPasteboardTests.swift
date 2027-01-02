@@ -30,6 +30,43 @@ struct ProtectedPasteboardTests {
         #expect(application.items.isEmpty)
     }
 
+    @Test("One-time codes use a local-only system write for exactly 30 seconds")
+    func oneTimeCodeLifetime() throws {
+        let system = InMemoryPasteboardStore()
+        let application = InMemoryPasteboardStore()
+        let pasteboard = makePasteboard(system: system, application: application)
+        let receipt = try pasteboard.write("481920", policy: .oneTimeCode)
+        let deadline = now.addingTimeInterval(30)
+
+        #expect(receipt.location == .system)
+        #expect(system.lastOptions?.localOnly == true)
+        #expect(system.lastOptions?.expirationDate == deadline)
+        #expect(application.writeCount == 0)
+        #expect(receipt.expirationDate == deadline)
+        #expect(!receipt.isExpired(at: deadline.addingTimeInterval(-0.001)))
+        #expect(receipt.isExpired(at: deadline))
+    }
+
+    @Test("One-time codes allow up to 1024 UTF-8 bytes and reject extra representations")
+    func oneTimeCodeLimits() throws {
+        let system = InMemoryPasteboardStore()
+        let pasteboard = makePasteboard(system: system)
+        let text = String(repeating: "é", count: 512)
+        try pasteboard.write(text, policy: .oneTimeCode)
+
+        #expect(throws: ProtectedPasteboard.Error.payloadTooLarge(actual: 1_025, maximum: 1_024)) {
+            try pasteboard.write(text + "x", policy: .oneTimeCode)
+        }
+        let url = try #require(URL(string: "https://example.com/"))
+        let item = PasteboardItem.url(url)
+        #expect(item.byteCount == 2 * url.absoluteString.utf8.count)
+        #expect(throws: ProtectedPasteboard.Error.disallowedType(UTType.url.identifier)) {
+            try pasteboard.write(item, policy: .oneTimeCode)
+        }
+        #expect(system.writeCount == 1)
+        #expect(system.items == [.text(text)])
+    }
+
     @Test("App pasteboard writes never touch the system store")
     func appPasteboardRoutesToAppStore() throws {
         let system = InMemoryPasteboardStore()
@@ -42,20 +79,24 @@ struct ProtectedPasteboardTests {
         #expect(application.items == [.text("internal value")])
         #expect(application.lastOptions?.localOnly == true)
         #expect(receipt.location == .appPasteboard)
+        #expect(!receipt.isExpired(at: .distantFuture))
     }
 
-    @Test("Prohibited values never reach a store")
+    @Test("Prohibition precedes item validation, clock access and storage")
     func prohibitedPolicyRejectsWrite() {
         let system = InMemoryPasteboardStore()
         let application = InMemoryPasteboardStore()
-        let pasteboard = makePasteboard(system: system, application: application)
-        let policy = PasteboardPolicy.prohibited(reason: "Seed phrases must not enter a pasteboard.")
-
-        #expect(throws: ProtectedPasteboard.Error.prohibited(
-            reason: "Seed phrases must not enter a pasteboard."
-        )) {
-            try pasteboard.write("abandon abandon abandon", policy: policy)
+        let pasteboard = ProtectedPasteboard(systemStore: system, appPasteboardStore: application) {
+            Issue.record("A prohibited write must not read the clock")
+            return now
         }
+        let reason = "Copying is disabled."
+        let policy = PasteboardPolicy.prohibited(reason: reason)
+        let denied = ProtectedPasteboard.Error.prohibited(reason: reason)
+
+        #expect(throws: denied) { try pasteboard.write("test", policy: policy) }
+        #expect(throws: denied) { try pasteboard.write(.text("test"), policy: policy) }
+        #expect(throws: denied) { try pasteboard.write([], policy: policy) }
         #expect(system.writeCount == 0)
         #expect(application.writeCount == 0)
     }
@@ -97,6 +138,20 @@ struct ProtectedPasteboardTests {
 
         #expect(value == "hello")
         #expect(system.selectiveReadCount == 1)
+    }
+
+    @Test("The default text read accepts 64 KiB and never skips an oversized first match")
+    func defaultTextReadLimit() throws {
+        let text = String(repeating: "é", count: 32_768)
+        let system = InMemoryPasteboardStore(items: [.text(text)])
+        let pasteboard = makePasteboard(system: system)
+        let accepted = try pasteboard.readStringAfterUserAction()
+        #expect(accepted == text)
+
+        system.simulateExternalWrite([.text(text + "x"), .text("ok")])
+        #expect(throws: ProtectedPasteboard.Error.payloadTooLarge(actual: 65_537, maximum: 65_536)) {
+            try pasteboard.readStringAfterUserAction()
+        }
     }
 
     @Test("Text reads select exact UTF-8 representation deterministically")

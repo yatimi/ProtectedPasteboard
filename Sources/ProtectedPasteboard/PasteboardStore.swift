@@ -74,6 +74,10 @@ public struct PasteboardSnapshot: Sendable, Equatable {
 ///
 /// The protocol keeps UIKit out of policy tests and lets applications provide
 /// audited or platform-specific stores without changing the high-level API.
+///
+/// Complete each mutation synchronously before notifying observers. A callback
+/// can reenter the facade even on the main actor. Overlapping successful mutations
+/// through the same facade and store invalidate conditional cleanup receipts.
 @MainActor
 public protocol PasteboardStore: AnyObject {
     /// A monotonically changing value supplied by the underlying pasteboard.
@@ -83,6 +87,7 @@ public protocol PasteboardStore: AnyObject {
     func snapshot() -> PasteboardSnapshot
 
     /// Replaces the store contents and returns the resulting change count.
+    /// If this throws, the failed replacement must leave the contents unchanged.
     @discardableResult
     func replaceItems(
         _ items: [PasteboardItem],
@@ -97,6 +102,7 @@ public protocol PasteboardStore: AnyObject {
     ) throws -> PasteboardItem.Representation?
 
     /// Removes every item and returns the resulting change count.
+    /// Do not call client code between deciding to remove items and removing them.
     @discardableResult
     func removeAllItems() -> Int
 }

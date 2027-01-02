@@ -18,6 +18,7 @@ public enum PasteboardPolicy: Sendable, Equatable {
     case allowed(Configuration)
 
     /// Reject the write before content reaches a pasteboard store.
+    /// Use a static reason without sensitive data because it appears in the error description.
     case prohibited(reason: String)
 
     /// A validated configuration for an allowed write.

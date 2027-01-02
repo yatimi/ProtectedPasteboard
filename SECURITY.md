@@ -52,12 +52,17 @@ The app pasteboard destination uses a unique named pasteboard. It is intended
 for in-app workflows, but it is not a cryptographic isolation boundary. Apps
 signed by the same team may share named pasteboards when they know the name.
 
-Conditional cleanup checks the latest write ID for the store on the same
-facade and the system change count. UIKit can batch count updates, so changes
-by other writers may not be visible immediately. Cleanup is best-effort.
-UIKit does not expose an atomic
-compare-and-clear operation, so another writer can theoretically race the final
-change-count check.
+Conditional cleanup checks the latest write ID on the same facade and store
+before and after reading the change count. A successful nested write or clear
+on that store invalidates cleanup for the overlapping operations. Custom
+stores must finish mutations before invoking observers and leave the contents
+unchanged if a replacement fails.
+
+Cleanup remains best-effort. The facade cannot track direct store access or
+writes through another facade. UIKit can batch change counts and offers no
+atomic compare-and-clear operation. Another writer can change the contents
+between the final check and removal. If conditional cleanup fails, avoid
+retrying with an unconditional clear.
 
 ## Recommended classifications
 

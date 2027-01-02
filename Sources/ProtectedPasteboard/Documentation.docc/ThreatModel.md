@@ -81,9 +81,17 @@ See <doc:PastingText> for an example.
 
 ## Cleanup races
 
-Each facade tracks a unique ID for its latest successful write in each store.
-Conditional cleanup checks this ID and the observed pasteboard change count.
-The ID distinguishes consecutive writes even when UIKit batches count updates.
-A change to the observed count prevents cleanup, including delayed updates.
+Conditional cleanup checks the receipt's write ID before and after reading
+the store's change count. The ID distinguishes consecutive writes through
+one facade even when UIKit batches count updates. A change to the observed
+count prevents cleanup, including delayed updates.
+
+The facade suspends conditional cleanup while a write or clear is in progress
+on the same store. If a callback successfully writes or clears that store
+through the facade, the order of the changes is ambiguous. The facade then
+discards the previous ID and both operations' receipts lose cleanup rights.
+A failed replacement with no nested change preserves the previous receipt.
+This tracking follows the store instance even if both destinations share it.
+
 UIKit does not offer an atomic compare-and-clear operation, so cleanup remains
 best-effort if another process writes during that final operation.
