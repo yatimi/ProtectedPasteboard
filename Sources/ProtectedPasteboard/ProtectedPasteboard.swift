@@ -87,7 +87,13 @@ public final class ProtectedPasteboard {
     }
 
     // UIKit may batch change counts across multiple writes in one event loop.
-    private var latestWriteIDs: [ObjectIdentifier: UUID] = [:]
+    private enum ReceiptState: Equatable {
+        case current(UUID)
+        case mutating
+        case overlapped
+    }
+
+    private var receiptStates: [ObjectIdentifier: ReceiptState] = [:]
     private let systemStore: any PasteboardStore
     private let appPasteboardStore: any PasteboardStore
     private let now: () -> Date
@@ -142,13 +148,10 @@ public final class ProtectedPasteboard {
             expirationDate: expirationDate
         )
         let target = store(for: configuration.destination)
-        let changeCount = try target.replaceItems(
-            items,
-            options: options
-        )
-
         let writeID = UUID()
-        latestWriteIDs[ObjectIdentifier(target)] = writeID
+        let changeCount = try mutate(target, writeID: writeID) {
+            try target.replaceItems(items, options: options)
+        }
         return Receipt(
             location: configuration.destination.location,
             writtenAt: writeDate,
@@ -220,12 +223,17 @@ public final class ProtectedPasteboard {
     /// Clears only the latest write by this facade at the receipt's location,
     /// provided its observed change count is still current.
     ///
-    /// This is best-effort: `UIPasteboard` has no atomic compare-and-clear API.
+    /// Returns `false` during a mutation of the same store. If a callback performs
+    /// another mutation on that store, neither receipt can authorize cleanup.
+    /// This is best-effort because `UIPasteboard` has no atomic compare-and-clear API.
     @discardableResult
     public func clear(ifCurrent receipt: Receipt) -> Bool {
         let target = store(at: receipt.location)
-        guard latestWriteIDs[ObjectIdentifier(target)] == receipt.writeID,
-              target.changeCount == receipt.changeCount else {
+        let key = ObjectIdentifier(target)
+        // A custom changeCount getter may synchronously write through this facade.
+        guard receiptStates[key] == .current(receipt.writeID),
+              target.changeCount == receipt.changeCount,
+              receiptStates[key] == .current(receipt.writeID) else {
             return false
         }
         clear(location: receipt.location)
@@ -235,8 +243,32 @@ public final class ProtectedPasteboard {
     /// Explicitly clears the selected destination regardless of current content.
     public func clear(location: PasteboardLocation) {
         let target = store(at: location)
-        latestWriteIDs[ObjectIdentifier(target)] = nil
-        target.removeAllItems()
+        _ = mutate(target, writeID: nil) { target.removeAllItems() }
+    }
+
+    private func mutate(
+        _ store: any PasteboardStore,
+        writeID: UUID?,
+        _ operation: () throws -> Int
+    ) rethrows -> Int {
+        let key = ObjectIdentifier(store)
+        let previous = receiptStates[key]
+        if previous == .mutating || previous == .overlapped {
+            // Return order cannot tell us which mutation took effect last.
+            let count = try operation()
+            receiptStates[key] = .overlapped
+            return count
+        }
+
+        receiptStates[key] = .mutating
+        var next = previous
+        defer {
+            // Restore the old receipt on failure only if no nested mutation succeeded.
+            receiptStates[key] = receiptStates[key] == .overlapped ? nil : next
+        }
+        let count = try operation()
+        next = writeID.map(ReceiptState.current)
+        return count
     }
 
     func readRepresentation(

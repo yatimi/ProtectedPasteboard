@@ -122,11 +122,15 @@ if pasteboard.advertisesContent(conformingTo: .url) {
 
 Advertised metadata does not guarantee that a provider-backed payload will load.
 
-Clear only if the pasteboard still contains your write:
+Use the receipt for best-effort cleanup from the same facade.
 
 ```swift
 pasteboard.clear(ifCurrent: receipt)
 ```
+
+If cleanup returns `false`, leave the pasteboard alone. An unconditional
+clear could erase newer content. On the development branch, a nested write
+or clear through the same facade and store can invalidate both receipts.
 
 ## Reusable read policies
 
