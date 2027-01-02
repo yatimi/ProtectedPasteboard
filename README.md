@@ -187,6 +187,44 @@ and loading. UIKit can batch changes, so these checks cannot guarantee an
 atomic read. Custom stores opt in by implementing `SingleItemPasteboardReading`.
 The reader never falls back to the first match when this check fails.
 
+### Paste text from a system control
+
+On the development branch, pass the entire array from a paste action to
+`readString(from:policy:)`. It uses only those providers. Reading the general
+pasteboard again could pick up a different value.
+
+```swift
+// In a MainActor task owned by the recipient field
+let candidate = try await ProtectedPasteboard.readString(
+    from: itemProviders,
+    policy: recipientPolicy.requiringSingleItem()
+)
+```
+
+On iOS 16 or later, both system controls can forward providers to the same
+field handler. For UIKit, set the target's `pasteConfiguration` to accept
+`UTType.utf8PlainText.identifier` and assign it to `UIPasteControl.target`.
+
+```swift
+// UIKit target
+override func paste(itemProviders: [NSItemProvider]) {
+    field.paste(itemProviders)
+}
+
+// SwiftUI view
+PasteButton(supportedContentTypes: [.utf8PlainText]) { providers in
+    field.paste(providers)
+}
+```
+
+The strict policy counts entries before matching types. It can only count
+what the handler receives. A provider with several formats counts once.
+The first provider advertising UTF-8 text supplies the bytes. A missing match
+returns `nil`. A failed load throws without trying another provider.
+
+See [Pasting text](Sources/ProtectedPasteboard/Documentation.docc/PastingText.md)
+for the field handler, cancellation and validation before updating the UI.
+
 ## Built-in write policies
 
 | Policy | Scope | Universal Clipboard | Expiration | Intended use |
@@ -217,7 +255,7 @@ let walletAddressPolicy = try PasteboardPolicy(
 
 - `ProtectedPasteboard` is the policy-enforcing facade.
 - `PasteboardPolicy` defines write rules.
-- `PasteboardReadPolicy` limits reads through a `ProtectedPasteboard.Reader`.
+- `PasteboardReadPolicy` limits both store reads and text reads from item providers.
 - `PasteboardStore` is the dependency-injection boundary.
 - `UIKitPasteboardStore` adapts `UIPasteboard`.
 - `PasteboardItem` preserves multiple UTType representations for writes.

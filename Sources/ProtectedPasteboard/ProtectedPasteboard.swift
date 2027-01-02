@@ -179,10 +179,9 @@ public final class ProtectedPasteboard {
     /// UIKit can synthesize representations. An advertised type does not identify
     /// the original source format.
     ///
-    /// The method name is an API-level reminder, not proof of user intent. Call
-    /// it only from a system paste action, `UIPasteControl`, or an equivalent
-    /// interaction initiated by the user. UIKit may materialize provider-backed
-    /// data before the size limit can be enforced.
+    /// Read the current store only after an explicit user action. For text from
+    /// a system paste control, pass its providers to ``readString(from:policy:)``.
+    /// UIKit may materialize data before the size limit can be enforced.
     public func readDataAfterUserAction(
         ofExactType type: UTType,
         maximumByteCount: Int,
@@ -193,6 +192,8 @@ public final class ProtectedPasteboard {
     }
 
     /// Reads the first exact UTF-8 plain-text representation after a user action.
+    ///
+    /// Use ``readString(from:policy:)`` when the action supplies item providers.
     public func readStringAfterUserAction(
         from location: PasteboardLocation = .system,
         maximumByteCount: Int = 64 * 1_024

@@ -37,6 +37,8 @@ expires.
 
 ### Reading and inspecting
 
+- <doc:PastingText>
+- ``ProtectedPasteboard/readString(from:policy:)``
 - ``PasteboardReadPolicy``
 - ``PasteboardReadPolicy/requiringSingleItem()``
 - ``PasteboardReadPolicy/ItemSelectionError``

@@ -29,6 +29,13 @@ the count themselves through `SingleItemPasteboardReading`. The UIKit store
 discards results when it detects a change. A replacement with the same item
 count can go undetected while UIKit batches change-count updates.
 
+For system paste controls, pass the complete provider array to
+`ProtectedPasteboard.readString(from:policy:)`. A single-item policy counts
+only the entries received. A provider can synthesize content or fail after
+advertising a format. The byte limit applies after loading. Never log provider
+errors verbatim, as they may contain private information. Cancel stale reads
+when the field changes and validate the resulting text before use.
+
 ## Non-goals
 
 ProtectedPasteboard cannot:
