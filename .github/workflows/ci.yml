@@ -46,11 +46,22 @@ jobs:
           --triple arm64-apple-ios15.0-simulator
           --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
           -Xswiftc -warnings-as-errors
-      - name: Check the public macOS API against the nearest release
+      - name: Check the public macOS API against the previous release
+        shell: bash
         run: |
-          baseline=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' HEAD)
-          echo "Comparing the macOS API with $baseline"
-          swift package diagnose-api-breaking-changes "$baseline"
+          pattern='[0-9]*.[0-9]*.[0-9]*'
+          start=HEAD
+          if git describe --tags --exact-match --match "$pattern" HEAD >/dev/null 2>&1; then
+            start=HEAD^
+          fi
+          if ! baseline=$(git describe --tags --abbrev=0 --match "$pattern" "$start"); then
+            echo "::error::No earlier release tag found for the macOS API comparison."
+            exit 1
+          fi
+          previous=$(git rev-parse --verify "refs/tags/$baseline^{commit}")
+          current=$(git rev-parse --verify HEAD)
+          echo "Comparing the macOS API at $current with $baseline ($previous)"
+          swift package diagnose-api-breaking-changes "$previous"
       - name: Run UIKit integration tests and build DocC
         if: github.event_name == 'workflow_dispatch'
         shell: bash

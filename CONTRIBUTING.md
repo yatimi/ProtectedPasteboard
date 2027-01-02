@@ -29,8 +29,11 @@ Before submitting a change:
 
 Pull requests targeting `main` and pushes to `main` run the Swift tests, compile
 UIKit against the iOS Simulator SDK and compare the macOS API with the nearest
-reachable version tag. These checks use Xcode 26.0 without booting a simulator.
-The API comparison excludes UIKit-only declarations.
+reachable version tag. If the tested commit has a version tag, CI starts the
+search at its first parent to avoid comparing the release with itself. CI
+prints both revisions and fails explicitly if there is no earlier release.
+These checks use Xcode 26.0 without booting a simulator. The API comparison
+excludes UIKit-only declarations.
 Changes limited to root Markdown files, `Documentation/` or DocC catalogs skip
 the automatic run.
 
@@ -38,3 +41,5 @@ For UIKit changes, documentation changes and release candidates, use
 **Actions → CI → Run workflow** on the branch you want to test. This also runs
 the integration tests on an iPhone simulator and builds DocC with warnings
 treated as errors using the runner's default Xcode.
+When changing Swift examples, also type-check them in a client importing the
+package. DocC renders code blocks without compiling their contents.
