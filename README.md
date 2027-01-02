@@ -72,15 +72,26 @@ Use the nonpersistent app pasteboard for in-app workflows:
 try pasteboard.write("internal value", policy: .appPasteboard)
 ```
 
-Prohibit copying a secret:
+For secrets, disable Copy before reading the field. For example, configure
+your copy button from the field's policy.
 
 ```swift
 let seedPhrasePolicy = PasteboardPolicy.prohibited(
     reason: "Seed phrases must never enter a pasteboard."
 )
 
-try pasteboard.write(seedPhrase, policy: seedPhrasePolicy)
+if case .prohibited = seedPhrasePolicy {
+    copyButton.isEnabled = false
+}
 ```
+
+This disables only the button. Check the field's edit menu and keyboard
+shortcuts too. They can copy text without going through the facade.
+
+Keep the reason static because it appears in the error description. The
+development branch rejects prohibited string writes before encoding the
+text as UTF-8. A `PasteboardItem` you construct yourself already holds the
+encoded data.
 
 Read only after an explicit user action:
 

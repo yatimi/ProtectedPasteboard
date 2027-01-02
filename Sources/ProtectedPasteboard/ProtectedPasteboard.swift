@@ -115,7 +115,7 @@ public final class ProtectedPasteboard {
         _ item: PasteboardItem,
         policy: PasteboardPolicy
     ) throws -> Receipt {
-        try write([item], policy: policy)
+        try write(policy: policy) { [item] }
     }
 
     /// Writes multiple items after enforcing every rule in `policy`.
@@ -123,6 +123,22 @@ public final class ProtectedPasteboard {
     public func write(
         _ items: [PasteboardItem],
         policy: PasteboardPolicy
+    ) throws -> Receipt {
+        try write(policy: policy) { items }
+    }
+
+    /// Writes UTF-8 text. A prohibited policy rejects the string before encoding it.
+    @discardableResult
+    public func write(
+        _ text: String,
+        policy: PasteboardPolicy
+    ) throws -> Receipt {
+        try write(policy: policy) { [.text(text)] }
+    }
+
+    private func write(
+        policy: PasteboardPolicy,
+        makeItems: () -> [PasteboardItem]
     ) throws -> Receipt {
         let configuration: PasteboardPolicy.Configuration
         switch policy {
@@ -132,6 +148,7 @@ public final class ProtectedPasteboard {
             throw Error.prohibited(reason: reason)
         }
 
+        let items = makeItems()
         try validate(items, configuration: configuration)
 
         let writeDate = now()
@@ -159,15 +176,6 @@ public final class ProtectedPasteboard {
             writeID: writeID,
             changeCount: changeCount
         )
-    }
-
-    /// Convenience for policy-protected UTF-8 text writes.
-    @discardableResult
-    public func write(
-        _ text: String,
-        policy: PasteboardPolicy
-    ) throws -> Receipt {
-        try write(.text(text), policy: policy)
     }
 
     /// Inspects types and change count without decoding item payloads.

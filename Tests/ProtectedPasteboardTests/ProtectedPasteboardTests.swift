@@ -44,18 +44,21 @@ struct ProtectedPasteboardTests {
         #expect(receipt.location == .appPasteboard)
     }
 
-    @Test("Prohibited values never reach a store")
+    @Test("Prohibition precedes item validation, clock access and storage")
     func prohibitedPolicyRejectsWrite() {
         let system = InMemoryPasteboardStore()
         let application = InMemoryPasteboardStore()
-        let pasteboard = makePasteboard(system: system, application: application)
-        let policy = PasteboardPolicy.prohibited(reason: "Seed phrases must not enter a pasteboard.")
-
-        #expect(throws: ProtectedPasteboard.Error.prohibited(
-            reason: "Seed phrases must not enter a pasteboard."
-        )) {
-            try pasteboard.write("abandon abandon abandon", policy: policy)
+        let pasteboard = ProtectedPasteboard(systemStore: system, appPasteboardStore: application) {
+            Issue.record("A prohibited write must not read the clock")
+            return now
         }
+        let reason = "Copying is disabled."
+        let policy = PasteboardPolicy.prohibited(reason: reason)
+        let denied = ProtectedPasteboard.Error.prohibited(reason: reason)
+
+        #expect(throws: denied) { try pasteboard.write("test", policy: policy) }
+        #expect(throws: denied) { try pasteboard.write(.text("test"), policy: policy) }
+        #expect(throws: denied) { try pasteboard.write([], policy: policy) }
         #expect(system.writeCount == 0)
         #expect(application.writeCount == 0)
     }
