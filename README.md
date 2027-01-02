@@ -44,6 +44,7 @@ Use the app-wide production facade:
 
 ```swift
 import ProtectedPasteboard
+import UniformTypeIdentifiers
 
 @MainActor
 let pasteboard = ProtectedPasteboard.shared

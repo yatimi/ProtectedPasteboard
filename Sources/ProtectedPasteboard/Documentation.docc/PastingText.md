@@ -8,6 +8,9 @@ For a recipient field, require a single provider and select only the UTF-8
 representation. Choose a byte limit appropriate for the format your app accepts.
 
 ```swift
+import ProtectedPasteboard
+import UniformTypeIdentifiers
+
 let policy = try PasteboardReadPolicy(
     allowedTypes: .exact([.utf8PlainText]),
     maximumByteCount: 512
@@ -62,8 +65,6 @@ final class PasteField {
                     return
                 }
                 self?.acceptCandidate(text)
-            } catch is CancellationError {
-                return
             } catch {
                 if !Task.isCancelled {
                     self?.reportFailure()
@@ -86,6 +87,10 @@ final class PasteField {
 Call `cancel()` when the user types or switches recipients. A later paste
 automatically cancels the previous one. If validation itself suspends, check
 that the request is still current after that suspension too.
+
+Check `Task.isCancelled` before suppressing an error. A provider can return
+`CancellationError` while the user's request is still active. In that case,
+show a generic failure message so the user knows the field did not change.
 
 ## Configure a UIKit paste control
 

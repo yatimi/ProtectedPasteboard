@@ -34,12 +34,12 @@ struct ItemProviderReadingTests {
         control.target?.paste?(itemProviders: [NSItemProvider(), text])
         let multiple = try #require(target.read)
         await #expect(throws: PasteboardReadPolicy.ItemSelectionError.multipleItems) {
-            try await multiple.value
+            try await waitForResult(of: multiple)
         }
 
         control.target?.paste?(itemProviders: [text])
         let single = try #require(target.read)
-        let value = try await single.value
+        let value = try await waitForResult(of: single)
         #expect(value == "OK")
     }
     #endif
@@ -157,6 +157,18 @@ struct ItemProviderReadingTests {
         }
     }
 
+    @Test("A provider can return CancellationError while the caller remains active")
+    func providerCancellationError() async {
+        let provider = RecordingProvider()
+        provider.reply = { $0(nil, CancellationError()) }
+        let task = Task {
+            try await ProtectedPasteboard.readString(from: [provider], policy: policy)
+        }
+        await #expect(throws: CancellationError.self) { try await waitForResult(of: task) }
+        #expect(!task.isCancelled)
+        #expect(!provider.progress.isCancelled)
+    }
+
     @Test("Cancellation before starting leaves the provider untouched")
     func cancelledBeforeStart() async {
         let provider = RecordingProvider()
@@ -164,7 +176,7 @@ struct ItemProviderReadingTests {
             try await ProtectedPasteboard.readString(from: [provider], policy: policy)
         }
         task.cancel()
-        await #expect(throws: CancellationError.self) { try await task.value }
+        await #expect(throws: CancellationError.self) { try await waitForResult(of: task) }
         #expect(provider.inspections == 0)
         #expect(provider.requests.isEmpty)
     }
@@ -178,7 +190,7 @@ struct ItemProviderReadingTests {
         let task = Task {
             try await ProtectedPasteboard.readString(from: [provider], policy: policy)
         }
-        await #expect(throws: CancellationError.self) { try await task.value }
+        await #expect(throws: CancellationError.self) { try await waitForResult(of: task) }
         #expect(provider.requests == [utf8])
         #expect(provider.progress.isCancelled)
     }
@@ -193,14 +205,14 @@ struct ItemProviderReadingTests {
         defer { newRead.cancel() }
 
         oldRead.cancel()
-        await #expect(throws: CancellationError.self) { try await oldRead.value }
+        await #expect(throws: CancellationError.self) { try await waitForResult(of: oldRead) }
         #expect(first.progress.isCancelled)
         #expect(second.progress.isCancelled == false)
 
         oldReply(Data("old".utf8), nil)
         newReply(Data("new".utf8), nil)
         newReply(Data("new".utf8), nil)
-        let text = try await newRead.value
+        let text = try await waitForResult(of: newRead)
         #expect(text == "new")
         #expect(second.progress.isCancelled == false)
     }
@@ -215,7 +227,7 @@ struct ItemProviderReadingTests {
         let task = Task {
             try await ProtectedPasteboard.readString(from: [provider], policy: policy)
         }
-        await #expect(throws: CancellationError.self) { try await task.value }
+        await #expect(throws: CancellationError.self) { try await waitForResult(of: task) }
         #expect(provider.requests == [utf8])
     }
 
@@ -229,10 +241,43 @@ struct ItemProviderReadingTests {
             defer { pending.finish() }
             return try await ProtectedPasteboard.readString(from: [provider], policy: policy)
         }
-        var iterator = replies.makeAsyncIterator()
-        let callback = await iterator.next()
-        let reply = try #require(callback)
-        return (task, reply)
+        let request = Task {
+            var iterator = replies.makeAsyncIterator()
+            let callback = await iterator.next()
+            return try #require(callback)
+        }
+        do {
+            return (task, try await waitForResult(of: request))
+        } catch {
+            task.cancel()
+            throw error
+        }
+    }
+
+    private struct ReadTimeout: Error {}
+
+    // The Swift Testing time limit trait isn't available on our minimum iOS target.
+    // A task group would still wait for a stuck read after cancelling it.
+    private func waitForResult<Value: Sendable>(
+        of task: Task<Value, any Error>
+    ) async throws -> Value {
+        let (results, pending) = AsyncStream<Result<Value, any Error>>.makeStream()
+        let waiter = Task { _ = pending.yield(await task.result) }
+        let timeout = Task {
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            pending.finish()
+        }
+        defer {
+            waiter.cancel()
+            timeout.cancel()
+            pending.finish()
+        }
+        var iterator = results.makeAsyncIterator()
+        guard let result = await iterator.next() else {
+            task.cancel()
+            throw ReadTimeout()
+        }
+        return try result.get()
     }
 }
 
