@@ -60,7 +60,8 @@ let receipt = try pasteboard.write(
 
 The `.sensitive` policy disables Universal Clipboard, limits the content to text or URLs, caps its size, and requests removal after 60 seconds.
 
-Copy a one-time code:
+Copy a one-time code with a 30-second expiration and a 1,024-byte UTF-8 limit.
+Validate the format of the code in your app.
 
 ```swift
 try pasteboard.write("481920", policy: .oneTimeCode)
